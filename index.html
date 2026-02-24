@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RECALL — Memory Game</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080b14;
+    --surface: #0e1220;
+    --card-back: #121829;
+    --card-front: #0a1a2e;
+    --accent: #00f5c4;
+    --accent2: #ff4d6d;
+    --accent3: #ffd166;
+    --text: #e2e8f0;
+    --muted: #4a5568;
+    --border: #1e2d4a;
+    --glow: 0 0 20px rgba(0,245,196,0.4);
+    --glow2: 0 0 20px rgba(255,77,109,0.4);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow-x: hidden;
+    padding: 20px;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: 
+      radial-gradient(ellipse at 20% 20%, rgba(0,245,196,0.04) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 80%, rgba(255,77,109,0.04) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  /* Scanline effect */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+
+  .game-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(48px, 8vw, 80px);
+    letter-spacing: 0.15em;
+    color: var(--accent);
+    text-shadow: 0 0 30px rgba(0,245,196,0.6), 0 0 60px rgba(0,245,196,0.2);
+    line-height: 1;
+  }
+
+  .game-subtitle {
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  .hud {
+    display: flex;
+    gap: 32px;
+    margin-bottom: 28px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .hud-item {
+    text-align: center;
+  }
+
+  .hud-label {
+    font-size: 9px;
+    letter-spacing: 0.25em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .hud-value {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 32px;
+    letter-spacing: 0.05em;
+    color: var(--text);
+    line-height: 1;
+  }
+
+  .hud-value.accent { color: var(--accent); text-shadow: var(--glow); }
+  .hud-value.danger { color: var(--accent2); text-shadow: var(--glow2); }
+
+  .status-bar {
+    font-size: 12px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 8px 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 2px;
+    margin-bottom: 24px;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.3s ease;
+  }
+
+  .status-bar.show-phase { 
+    border-color: var(--accent); 
+    color: var(--accent);
+    box-shadow: var(--glow);
+  }
+
+  .status-bar.input-phase { 
+    border-color: var(--accent3); 
+    color: var(--accent3);
+    box-shadow: 0 0 20px rgba(255,209,102,0.3);
+  }
+
+  .status-bar.success { 
+    border-color: var(--accent); 
+    color: var(--accent);
+    box-shadow: var(--glow);
+  }
+
+  .status-bar.fail { 
+    border-color: var(--accent2); 
+    color: var(--accent2);
+    box-shadow: var(--glow2);
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: pulse 1s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  #grid {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 24px;
+    transition: all 0.3s ease;
+  }
+
+  .card {
+    width: 80px;
+    height: 80px;
+    position: relative;
+    cursor: default;
+    transform-style: preserve-3d;
+    transition: transform 0.4s ease;
+    border-radius: 4px;
+  }
+
+  @media (max-width: 480px) {
+    .card { width: 60px; height: 60px; }
+  }
+
+  .card.clickable {
+    cursor: pointer;
+  }
+
+  .card.clickable:hover .card-back {
+    border-color: var(--accent3);
+    box-shadow: 0 0 15px rgba(255,209,102,0.3);
+  }
+
+  .card.flipped {
+    transform: rotateY(180deg);
+  }
+
+  .card-face {
+    position: absolute;
+    inset: 0;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .card-back {
+    background: var(--card-back);
+    transition: border-color 0.2s, box-shadow 0.2s;
+    background-image: 
+      repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 8px);
+  }
+
+  .card-front {
+    background: var(--card-front);
+    transform: rotateY(180deg);
+    font-size: 28px;
+    border-color: var(--accent);
+    box-shadow: inset 0 0 20px rgba(0,245,196,0.1), var(--glow);
+  }
+
+  @media (max-width: 480px) {
+    .card-front { font-size: 22px; }
+  }
+
+  .card.correct .card-back {
+    border-color: var(--accent);
+    background: rgba(0,245,196,0.1);
+    box-shadow: var(--glow);
+  }
+
+  .card.wrong .card-back {
+    border-color: var(--accent2);
+    background: rgba(255,77,109,0.1);
+    box-shadow: var(--glow2);
+    animation: shake 0.4s ease;
+  }
+
+  .card.missed .card-back {
+    border-color: var(--accent2);
+    border-style: dashed;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+
+  .card.revealing .card-front {
+    animation: flashReveal 0.5s ease;
+  }
+
+  @keyframes flashReveal {
+    0% { box-shadow: inset 0 0 40px rgba(0,245,196,0.5), 0 0 40px rgba(0,245,196,0.6); }
+    100% { box-shadow: inset 0 0 20px rgba(0,245,196,0.1), var(--glow); }
+  }
+
+  .progress-track {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 500px;
+  }
+
+  .progress-pip {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    border: 1px solid var(--muted);
+    transition: all 0.3s ease;
+  }
+
+  .progress-pip.done {
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 8px rgba(0,245,196,0.6);
+  }
+
+  .progress-pip.current {
+    background: var(--accent3);
+    border-color: var(--accent3);
+    box-shadow: 0 0 8px rgba(255,209,102,0.6);
+    animation: pulse 1s ease-in-out infinite;
+  }
+
+  #start-btn {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 22px;
+    letter-spacing: 0.2em;
+    padding: 14px 48px;
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.2s ease;
+    text-transform: uppercase;
+    box-shadow: var(--glow), inset 0 0 0 0 var(--accent);
+  }
+
+  #start-btn:hover {
+    background: var(--accent);
+    color: var(--bg);
+    box-shadow: var(--glow), 0 0 40px rgba(0,245,196,0.3);
+  }
+
+  #start-btn:active {
+    transform: scale(0.97);
+  }
+
+  .selections-left {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    text-align: center;
+    height: 20px;
+    margin-bottom: 8px;
+  }
+
+  .selections-left span {
+    color: var(--accent3);
+  }
+
+  /* Countdown overlay */
+  #countdown {
+    position: fixed;
+    inset: 0;
+    background: rgba(8,11,20,0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+
+  #countdown.visible {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  #countdown-num {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 160px;
+    color: var(--accent);
+    text-shadow: 0 0 60px rgba(0,245,196,0.8);
+    animation: countPop 0.9s ease-out;
+  }
+
+  @keyframes countPop {
+    0% { transform: scale(1.8); opacity: 0; }
+    30% { transform: scale(0.95); opacity: 1; }
+    80% { transform: scale(1); opacity: 1; }
+    100% { transform: scale(0.7); opacity: 0; }
+  }
+
+</style>
+</head>
+<body>
+
+<header>
+  <div class="game-title">RECALL</div>
+  <div class="game-subtitle">test your memory — or lose it</div>
+</header>
+
+<div class="hud">
+  <div class="hud-item">
+    <div class="hud-label">Round</div>
+    <div class="hud-value accent" id="round-val">—</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">Cards</div>
+    <div class="hud-value" id="cards-val">—</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">To Recall</div>
+    <div class="hud-value accent" id="torecall-val">—</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">Best</div>
+    <div class="hud-value" id="best-val">0</div>
+  </div>
+</div>
+
+<div class="progress-track" id="progress-track"></div>
+
+<div class="status-bar" id="status-bar">
+  <span>Press START to play</span>
+</div>
+
+<div class="selections-left" id="sel-left"></div>
+
+<div id="grid"></div>
+
+<button id="start-btn">Start</button>
+
+<div id="countdown">
+  <div id="countdown-num"></div>
+</div>
+
+<script>
+const EMOJIS = ['🦊','🐬','🌵','⚡','🍄','🔮','🎯','🧲','🦋','🌙','🔥','💎','🐙','🌊','🎸','🚀','🌸','🧊','🦅','🍀'];
+
+const grid = document.getElementById('grid');
+const statusBar = document.getElementById('status-bar');
+const startBtn = document.getElementById('start-btn');
+const roundVal = document.getElementById('round-val');
+const cardsVal = document.getElementById('cards-val');
+const torecallVal = document.getElementById('torecall-val');
+const bestVal = document.getElementById('best-val');
+const selLeft = document.getElementById('sel-left');
+const progressTrack = document.getElementById('progress-track');
+const countdown = document.getElementById('countdown');
+const countdownNum = document.getElementById('countdown-num');
+
+// Game state
+let round = 0;
+let totalCards = 0;
+let targetIndices = [];   // which card indices to remember
+let selectedIndices = [];
+let phase = 'idle';       // idle, showing, countdown, input, result
+let cardElements = [];
+let bestScore = parseInt(localStorage.getItem('recall_best') || '0');
+let showTimer = null;
+
+bestVal.textContent = bestScore;
+
+// Config per round
+function getRoundConfig(r) {
+  // Start: 9 cards, remember 2
+  // Every round: remember 1 more, grid grows every 3 rounds
+  const totalCardCount = 9 + Math.floor(r / 3) * 3; // grows: 9, 9, 9, 12, 12, 12, 15...
+  const capped = Math.min(totalCardCount, 25);
+  const cols = Math.ceil(Math.sqrt(capped));
+  const actualCards = capped;
+  const toRemember = Math.min(2 + r, Math.floor(actualCards * 0.6));
+  const showDuration = Math.max(400, 1200 - r * 60); // ms each card shown
+  return { actualCards, cols, toRemember, showDuration };
+}
+
+function setStatus(msg, type = '') {
+  statusBar.className = 'status-bar' + (type ? ' ' + type : '');
+  const hasDot = type === 'show-phase' || type === 'input-phase';
+  statusBar.innerHTML = hasDot
+    ? `<span class="status-dot"></span><span>${msg}</span>`
+    : `<span>${msg}</span>`;
+}
+
+function buildGrid(numCards, cols) {
+  grid.innerHTML = '';
+  cardElements = [];
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+
+  // Assign emojis
+  const emojis = [...EMOJIS].sort(() => Math.random() - 0.5).slice(0, numCards);
+
+  for (let i = 0; i < numCards; i++) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-face card-back"></div>
+      <div class="card-face card-front">${emojis[i]}</div>
+    `;
+    card.dataset.index = i;
+    grid.appendChild(card);
+    cardElements.push(card);
+  }
+}
+
+function updateProgress() {
+  progressTrack.innerHTML = '';
+  const maxPips = Math.min(round + 2, 20);
+  for (let i = 0; i < maxPips; i++) {
+    const pip = document.createElement('div');
+    pip.className = 'progress-pip';
+    if (i < round) pip.classList.add('done');
+    else if (i === round) pip.classList.add('current');
+    progressTrack.appendChild(pip);
+  }
+}
+
+async function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+async function flipCard(cardEl, show) {
+  if (show) cardEl.classList.add('flipped');
+  else cardEl.classList.remove('flipped');
+  await sleep(50);
+}
+
+async function revealSequence(indices, showDuration) {
+  for (const idx of indices) {
+    const card = cardElements[idx];
+    card.classList.add('flipped', 'revealing');
+    await sleep(showDuration + 200);
+    card.classList.remove('flipped', 'revealing');
+    await sleep(200);
+  }
+}
+
+async function showCountdown(from = 3) {
+  countdown.classList.add('visible');
+  for (let i = from; i >= 1; i--) {
+    countdownNum.textContent = i;
+    countdownNum.style.animation = 'none';
+    void countdownNum.offsetWidth;
+    countdownNum.style.animation = 'countPop 0.9s ease-out';
+    await sleep(900);
+  }
+  countdown.classList.remove('visible');
+  await sleep(200);
+}
+
+async function startRound() {
+  const cfg = getRoundConfig(round);
+  totalCards = cfg.actualCards;
+
+  roundVal.textContent = round + 1;
+  cardsVal.textContent = cfg.actualCards;
+  torecallVal.textContent = cfg.toRemember;
+
+  updateProgress();
+
+  // Pick random target indices
+  const allIdx = Array.from({length: cfg.actualCards}, (_, i) => i);
+  targetIndices = shuffleArr(allIdx).slice(0, cfg.toRemember);
+  selectedIndices = [];
+
+  buildGrid(cfg.actualCards, cfg.cols);
+  setStatus(`Memorise ${cfg.toRemember} card${cfg.toRemember > 1 ? 's' : ''}...`, 'show-phase');
+  startBtn.style.display = 'none';
+  selLeft.textContent = '';
+
+  await sleep(600);
+
+  phase = 'showing';
+  await revealSequence(targetIndices, cfg.showDuration);
+
+  await sleep(300);
+  await showCountdown(3);
+
+  // Input phase
+  phase = 'input';
+  setStatus(`Select the ${cfg.toRemember} card${cfg.toRemember > 1 ? 's' : ''} you saw`, 'input-phase');
+  updateSelLeft();
+
+  cardElements.forEach(card => {
+    card.classList.add('clickable');
+    card.addEventListener('click', onCardClick);
+  });
+}
+
+function updateSelLeft() {
+  const remaining = targetIndices.length - selectedIndices.length;
+  selLeft.innerHTML = `<span>${remaining}</span> selection${remaining !== 1 ? 's' : ''} remaining`;
+}
+
+function onCardClick(e) {
+  if (phase !== 'input') return;
+  const card = e.currentTarget;
+  const idx = parseInt(card.dataset.index);
+
+  if (selectedIndices.includes(idx)) return; // already picked
+
+  selectedIndices.push(idx);
+  card.classList.add('correct'); // optimistic, will correct below
+  card.classList.remove('clickable');
+  card.removeEventListener('click', onCardClick);
+
+  updateSelLeft();
+
+  if (selectedIndices.length === targetIndices.length) {
+    endRound();
+  }
+}
+
+async function endRound() {
+  phase = 'result';
+  // Remove remaining listeners
+  cardElements.forEach(c => c.removeEventListener('click', onCardClick));
+  cardElements.forEach(c => c.classList.remove('clickable'));
+
+  await sleep(300);
+
+  // Check correctness
+  let allCorrect = true;
+  for (const si of selectedIndices) {
+    if (!targetIndices.includes(si)) {
+      cardElements[si].classList.remove('correct');
+      cardElements[si].classList.add('wrong');
+      allCorrect = false;
+    }
+  }
+
+  // Reveal missed targets
+  for (const ti of targetIndices) {
+    if (!selectedIndices.includes(ti)) {
+      cardElements[ti].classList.add('missed');
+      cardElements[ti].classList.add('flipped');
+      allCorrect = false;
+    }
+  }
+
+  await sleep(400);
+
+  // Show all target cards
+  for (const ti of targetIndices) {
+    cardElements[ti].classList.add('flipped');
+  }
+
+  await sleep(1200);
+
+  if (allCorrect) {
+    setStatus(`✓ Perfect! Round ${round + 1} cleared.`, 'success');
+    if (round + 1 > bestScore) {
+      bestScore = round + 1;
+      localStorage.setItem('recall_best', bestScore);
+      bestVal.textContent = bestScore;
+    }
+    await sleep(1200);
+    round++;
+    startRound();
+  } else {
+    const score = round;
+    setStatus(`✗ Game over — you reached round ${score + 1}`, 'fail');
+    selLeft.textContent = '';
+    startBtn.textContent = 'Try Again';
+    startBtn.style.display = '';
+    phase = 'idle';
+  }
+}
+
+function shuffleArr(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+startBtn.addEventListener('click', () => {
+  if (phase !== 'idle') return;
+  round = 0;
+  phase = 'starting';
+  startRound();
+});
+</script>
+</body>
+</html>
